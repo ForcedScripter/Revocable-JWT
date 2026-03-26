@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revocable Stateless JWT System — Interactive Demo</title>
+  <meta name="description" content="Interactive demonstration of a Revocable Stateless JWT Authentication System with token versioning, blacklisting, and refresh token flows." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #111827;
+      --bg-card: rgba(17, 24, 39, 0.7);
+      --bg-card-hover: rgba(17, 24, 39, 0.9);
+      --border: rgba(99, 102, 241, 0.15);
+      --border-hover: rgba(99, 102, 241, 0.4);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.3);
+      --success: #22c55e;
+      --success-bg: rgba(34, 197, 94, 0.1);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.1);
+      --error: #ef4444;
+      --error-bg: rgba(239, 68, 68, 0.1);
+      --info: #3b82f6;
+      --info-bg: rgba(59, 130, 246, 0.1);
+      --gradient-1: linear-gradient(135deg, #6366f1, #8b5cf6);
+      --gradient-2: linear-gradient(135deg, #0ea5e9, #6366f1);
+      --glass: rgba(255, 255, 255, 0.03);
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(ellipse at 20% 50%, rgba(99, 102, 241, 0.05) 0%, transparent 50%),
+                  radial-gradient(ellipse at 80% 20%, rgba(139, 92, 246, 0.04) 0%, transparent 50%),
+                  radial-gradient(ellipse at 50% 80%, rgba(14, 165, 233, 0.03) 0%, transparent 50%);
+      z-index: 0;
+    }
+
+    /* Header */
+    .header {
+      position: relative;
+      z-index: 10;
+      padding: 1.5rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      background: rgba(10, 14, 26, 0.8);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .logo-icon {
+      width: 42px;
+      height: 42px;
+      background: var(--gradient-1);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      box-shadow: 0 4px 15px var(--accent-glow);
+    }
+
+    .header h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .header h1 span {
+      background: var(--gradient-1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .header-badge {
+      font-size: 0.7rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 20px;
+      background: var(--success-bg);
+      color: var(--success);
+      font-weight: 600;
+      border: 1px solid rgba(34, 197, 94, 0.2);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .user-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0.8rem;
+      border-radius: 8px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .user-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--gradient-1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+    }
+
+    /* Main Layout */
+    .main {
+      position: relative;
+      z-index: 10;
+      padding: 1.5rem 2rem;
+      display: grid;
+      grid-template-columns: 340px 1fr 360px;
+      grid-template-rows: auto auto;
+      gap: 1.25rem;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem;
+      backdrop-filter: blur(20px);
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .card:hover {
+      border-color: var(--border-hover);
+    }
+
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-title .icon {
+      font-size: 0.85rem;
+    }
+
+    /* Login Card */
+    .login-card { grid-column: 1; grid-row: 1; }
+
+    .login-form { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .input-group { display: flex; flex-direction: column; gap: 0.3rem; }
+
+    .input-group label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .input-group input {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.7rem 0.9rem;
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .input-group input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .btn {
+      padding: 0.7rem 1.2rem;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: var(--gradient-1);
+      color: white;
+      box-shadow: 0 4px 15px var(--accent-glow);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 6px 25px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    .btn-danger {
+      background: var(--error-bg);
+      color: var(--error);
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .btn-warning {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border: 1px solid rgba(245, 158, 11, 0.2);
+    }
+
+    .btn-warning:hover {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .btn-success {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid rgba(34, 197, 94, 0.2);
+    }
+
+    .btn-success:hover {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .btn-info {
+      background: var(--info-bg);
+      color: var(--info);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+    }
+
+    .btn-info:hover {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.4);
+    }
+
+    .quick-logins {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.25rem;
+    }
+
+    .quick-login-btn {
+      flex: 1;
+      padding: 0.5rem;
+      font-size: 0.72rem;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .quick-login-btn:hover {
+      background: rgba(99, 102, 241, 0.1);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Token Inspector */
+    .token-card { grid-column: 2; grid-row: 1 / 3; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .token-card .card-body { flex: 1; overflow: auto; }
+
+    .token-display {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.8rem;
+      margin-bottom: 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      line-height: 1.6;
+      word-break: break-all;
+      max-height: 80px;
+      overflow-y: auto;
+      color: var(--text-secondary);
+    }
+
+    .token-display .token-part { transition: color 0.3s; }
+    .token-part.header { color: #f472b6; }
+    .token-part.payload { color: #a78bfa; }
+    .token-part.signature { color: #34d399; }
+
+    .decoded-sections {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .decoded-section {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem;
+    }
+
+    .decoded-section h4 {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .decoded-section h4.header-title { color: #f472b6; }
+    .decoded-section h4.payload-title { color: #a78bfa; }
+
+    .json-display {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      line-height: 1.7;
+    }
+
+    .json-key { color: #93c5fd; }
+    .json-string { color: #86efac; }
+    .json-number { color: #fbbf24; }
+    .json-bool { color: #c084fc; }
+
+    /* Validation Pipeline */
+    .validation-card { grid-column: 2; grid-row: 2; display: none; }
+    .validation-card.visible { display: block; }
+
+    .pipeline {
+      display: flex;
+      gap: 0;
+      align-items: stretch;
+    }
+
+    .pipeline-step {
+      flex: 1;
+      position: relative;
+      padding: 0.8rem;
+      text-align: center;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border);
+      transition: all 0.5s;
+    }
+
+    .pipeline-step:first-child { border-radius: 10px 0 0 10px; }
+    .pipeline-step:last-child { border-radius: 0 10px 10px 0; }
+
+    .pipeline-step:not(:last-child)::after {
+      content: '→';
+      position: absolute;
+      right: -4px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 2;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+
+    .pipeline-step .step-icon {
+      font-size: 1.4rem;
+      margin-bottom: 0.35rem;
+      opacity: 0.3;
+      transition: all 0.5s;
+    }
+
+    .pipeline-step .step-name {
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 0.2rem;
+    }
+
+    .pipeline-step .step-detail {
+      font-size: 0.58rem;
+      color: var(--text-muted);
+      min-height: 2em;
+    }
+
+    .pipeline-step.pass {
+      background: var(--success-bg);
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .pipeline-step.pass .step-icon { opacity: 1; }
+
+    .pipeline-step.fail {
+      background: var(--error-bg);
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+
+    .pipeline-step.fail .step-icon { opacity: 1; }
+
+    .pipeline-step.checking {
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { background: rgba(99, 102, 241, 0.05); }
+      50% { background: rgba(99, 102, 241, 0.15); }
+    }
+
+    .validation-result {
+      margin-top: 1rem;
+      padding: 0.8rem;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+      display: none;
+    }
+
+    .validation-result.granted {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: var(--success);
+    }
+
+    .validation-result.denied {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--error);
+    }
+
+    /* Revocation Controls */
+    .controls-card { grid-column: 3; grid-row: 1; }
+
+    .control-buttons { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .control-buttons .btn {
+      width: 100%;
+      justify-content: flex-start;
+      padding: 0.65rem 0.9rem;
+    }
+
+    .revoke-section {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .revoke-section h4 {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 0.5rem;
+    }
+
+    /* System State */
+    .state-card { grid-column: 3; grid-row: 2; }
+
+    .state-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+      font-size: 0.78rem;
+    }
+
+    .state-item:last-child { border-bottom: none; }
+
+    .state-label { color: var(--text-secondary); }
+
+    .state-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      font-size: 0.75rem;
+    }
+
+    .version-badge {
+      background: var(--accent-glow);
+      color: var(--accent);
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.72rem;
+    }
+
+    .role-badge {
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    .role-admin {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--warning);
+    }
+
+    .role-user {
+      background: rgba(59, 130, 246, 0.15);
+      color: var(--info);
+    }
+
+    .blacklist-count {
+      background: var(--error-bg);
+      color: var(--error);
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+    }
+
+    /* Event Log */
+    .log-card {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .event-log {
+      max-height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .event-log::-webkit-scrollbar { width: 4px; }
+    .event-log::-webkit-scrollbar-track { background: transparent; }
+    .event-log::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 2px;
+    }
+
+    .log-entry {
+      padding: 0.45rem 0.6rem;
+      border-radius: 8px;
+      font-size: 0.68rem;
+      line-height: 1.5;
+      background: rgba(0, 0, 0, 0.2);
+      border-left: 3px solid var(--border);
+      animation: slideIn 0.3s ease-out;
+    }
+
+    .log-entry.success { border-left-color: var(--success); }
+    .log-entry.error { border-left-color: var(--error); }
+    .log-entry.warning { border-left-color: var(--warning); }
+    .log-entry.info { border-left-color: var(--info); }
+
+    .log-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      margin-right: 0.4rem;
+    }
+
+    .log-msg { color: var(--text-secondary); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Status indicator */
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .status-dot.online {
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    .status-dot.offline { background: var(--error); }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* Empty State */
+    .empty-state {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-muted);
+    }
+
+    .empty-state .icon { font-size: 2rem; margin-bottom: 0.5rem; }
+
+    .empty-state p {
+      font-size: 0.78rem;
+      line-height: 1.6;
+    }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .toast {
+      padding: 0.7rem 1rem;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      backdrop-filter: blur(20px);
+      animation: toastIn 0.3s ease-out forwards;
+      max-width: 400px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    }
+
+    .toast.success {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: var(--success);
+    }
+
+    .toast.error {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--error);
+    }
+
+    .toast.warning {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--warning);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(20px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Responsive */
+    @media (max-width: 1200px) {
+      .main {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto;
+      }
+      .token-card { grid-column: 1 / 3; grid-row: 2; }
+      .login-card { grid-column: 1; grid-row: 1; }
+      .controls-card { grid-column: 2; grid-row: 1; }
+      .log-card { grid-column: 1; grid-row: 3; }
+      .state-card { grid-column: 2; grid-row: 3; }
+    }
+
+    @media (max-width: 768px) {
+      .main {
+        grid-template-columns: 1fr;
+        padding: 1rem;
+      }
+      .main > * { grid-column: 1 !important; grid-row: auto !important; }
+    }
+
+    /* New role select */
+    .role-select {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.4rem 0.6rem;
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.78rem;
+      margin-bottom: 0.5rem;
+      width: 100%;
+    }
+
+    .role-select option { background: var(--bg-secondary); }
+
+    /* Full-width validation */
+    .validation-full {
+      grid-column: 1 / -1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo-icon">🔐</div>
+      <h1><span>Revocable Stateless JWT</span> System</h1>
+      <span class="header-badge" id="serverStatus">● Server Online</span>
+    </div>
+    <div class="header-right" id="headerRight">
+      <div class="user-badge" id="userBadge" style="display:none;">
+        <div class="user-avatar" id="userAvatar">A</div>
+        <span id="userDisplay">admin</span>
+        <span class="role-badge role-admin" id="roleBadge">admin</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <main class="main">
+
+    <!-- Login Card -->
+    <div class="card login-card">
+      <div class="card-title"><span class="icon">🔑</span> Authentication</div>
+      <div class="login-form">
+        <div class="input-group">
+          <label>Username</label>
+          <input type="text" id="username" placeholder="Enter username" value="admin" />
+        </div>
+        <div class="input-group">
+          <label>Password</label>
+          <input type="password" id="password" placeholder="Enter password" value="admin123" />
+        </div>
+        <button class="btn btn-primary" id="btnLogin" onclick="doLogin()">
+          🔓 Login & Generate Tokens
+        </button>
+        <div class="divider">quick login</div>
+        <div class="quick-logins">
+          <button class="quick-login-btn" onclick="quickLogin('admin','admin123')">👑 Admin</button>
+          <button class="quick-login-btn" onclick="quickLogin('user','user123')">👤 User</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Token Inspector -->
+    <div class="card token-card">
+      <div class="card-title"><span class="icon">🔍</span> Token Inspector</div>
+      <div class="card-body">
+        <div id="tokenEmpty" class="empty-state">
+          <div class="icon">🪙</div>
+          <p>Login to inspect JWT tokens.<br/>Access & Refresh tokens will appear here.</p>
+        </div>
+        <div id="tokenContent" style="display:none;">
+          <div class="card-title" style="font-size:0.65rem;margin-bottom:0.5rem;">
+            <span class="icon">📄</span> Raw JWT (Access Token)
+          </div>
+          <div class="token-display" id="rawToken"></div>
+
+          <div class="decoded-sections">
+            <div class="decoded-section">
+              <h4 class="header-title">🔴 Header</h4>
+              <div class="json-display" id="decodedHeader"></div>
+            </div>
+            <div class="decoded-section">
+              <h4 class="payload-title">🟣 Payload</h4>
+              <div class="json-display" id="decodedPayload"></div>
+            </div>
+          </div>
+
+          <div style="margin-top:0.75rem;">
+            <button class="btn btn-success" onclick="accessProtected()" style="width:100%;">
+              🛡️ Access Protected Resource
+            </button>
+          </div>
+
+          <div style="margin-top:0.6rem;">
+            <button class="btn btn-info" onclick="refreshAccessToken()" style="width:100%;">
+              🔄 Refresh Access Token
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Validation Pipeline (shows after access attempt) -->
+    <div class="card token-card validation-card" id="validationCard">
+      <div class="card-title"><span class="icon">⚡</span> Validation Pipeline</div>
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-step" id="step-sig">
+          <div class="step-icon">🔏</div>
+          <div class="step-name">Signature</div>
+          <div class="step-detail" id="detail-sig">Waiting...</div>
+        </div>
+        <div class="pipeline-step" id="step-exp">
+          <div class="step-icon">⏰</div>
+          <div class="step-name">Expiry</div>
+          <div class="step-detail" id="detail-exp">Waiting...</div>
+        </div>
+        <div class="pipeline-step" id="step-ver">
+          <div class="step-icon">🔢</div>
+          <div class="step-name">Version</div>
+          <div class="step-detail" id="detail-ver">Waiting...</div>
+        </div>
+        <div class="pipeline-step" id="step-bl">
+          <div class="step-icon">🚫</div>
+          <div class="step-name">Blacklist</div>
+          <div class="step-detail" id="detail-bl">Waiting...</div>
+        </div>
+      </div>
+      <div class="validation-result" id="validationResult"></div>
+    </div>
+
+    <!-- Controls Card -->
+    <div class="card controls-card">
+      <div class="card-title"><span class="icon">⚙️</span> Revocation Controls</div>
+      <div id="controlsEmpty" class="empty-state">
+        <div class="icon">🔧</div>
+        <p>Login to enable revocation controls.</p>
+      </div>
+      <div id="controlsContent" style="display:none;">
+        <div class="control-buttons">
+          <button class="btn btn-danger" onclick="doLogout()">
+            🚪 Logout (Bump Token Version)
+          </button>
+          <button class="btn btn-warning" onclick="revokeCurrentToken()">
+            ⛔ Revoke Current Token (Blacklist JTI)
+          </button>
+        </div>
+        <div class="revoke-section">
+          <h4>Change User Role</h4>
+          <select class="role-select" id="newRoleSelect">
+            <option value="admin">admin</option>
+            <option value="user">user</option>
+            <option value="moderator">moderator</option>
+            <option value="viewer">viewer</option>
+          </select>
+          <button class="btn btn-warning" onclick="changeRole()" style="width:100%;">
+            🔄 Change Role (Bump Version)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- System State -->
+    <div class="card state-card">
+      <div class="card-title"><span class="icon">📊</span> System State <span class="status-dot online"></span></div>
+      <div id="systemState">
+        <div class="state-item">
+          <span class="state-label">Loading...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event Log -->
+    <div class="card log-card">
+      <div class="card-title"><span class="icon">📋</span> Event Log</div>
+      <div class="event-log" id="eventLog">
+        <div class="empty-state">
+          <p>Events will appear here as you interact with the system.</p>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // ==================== STATE ====================
+    const API = '';  // same origin
+    let currentUser = null;
+    let accessToken = null;
+    let refreshToken = null;
+    let tokenJti = null;
+    let tokenPayload = null;
+    let pollingInterval = null;
+
+    // ==================== HELPERS ====================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(20px)';
+        toast.style.transition = 'all 0.3s';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function decodeJWT(token) {
+      const parts = token.split('.');
+      return {
+        header: JSON.parse(atob(parts[0])),
+        payload: JSON.parse(atob(parts[1])),
+        signature: parts[2],
+      };
+    }
+
+    function formatJSON(obj) {
+      return Object.entries(obj).map(([key, value]) => {
+        let valClass = 'json-string';
+        let displayVal = `"${value}"`;
+        if (typeof value === 'number') { valClass = 'json-number'; displayVal = value; }
+        else if (typeof value === 'boolean') { valClass = 'json-bool'; displayVal = value; }
+        else if (key === 'exp' || key === 'iat') {
+          displayVal = `${value} <span style="color:var(--text-muted);font-size:0.6rem;">(${new Date(value * 1000).toLocaleTimeString()})</span>`;
+          valClass = 'json-number';
+        }
+        return `<span class="json-key">"${key}"</span>: <span class="${valClass}">${displayVal}</span>`;
+      }).join('<br/>');
+    }
+
+    function colorizeToken(token) {
+      const parts = token.split('.');
+      return `<span class="token-part header">${parts[0]}</span>.<span class="token-part payload">${parts[1]}</span>.<span class="token-part signature">${parts[2]}</span>`;
+    }
+
+    // ==================== LOGIN ====================
+    function quickLogin(u, p) {
+      document.getElementById('username').value = u;
+      document.getElementById('password').value = p;
+      doLogin();
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+
+      try {
+        const res = await fetch(`${API}/api/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || 'Login failed', 'error');
+          return;
+        }
+
+        currentUser = data.user;
+        accessToken = data.accessToken;
+        refreshToken = data.refreshToken;
+        tokenJti = data.tokenDetails.jti;
+        tokenPayload = data.tokenDetails.payload;
+
+        // Update UI
+        document.getElementById('tokenEmpty').style.display = 'none';
+        document.getElementById('tokenContent').style.display = 'block';
+        document.getElementById('controlsEmpty').style.display = 'none';
+        document.getElementById('controlsContent').style.display = 'block';
+        document.getElementById('userBadge').style.display = 'flex';
+        document.getElementById('userAvatar').textContent = username[0].toUpperCase();
+        document.getElementById('userDisplay').textContent = username;
+
+        const roleBadge = document.getElementById('roleBadge');
+        roleBadge.textContent = data.user.role;
+        roleBadge.className = `role-badge role-${data.user.role}`;
+
+        // Display token
+        document.getElementById('rawToken').innerHTML = colorizeToken(accessToken);
+
+        const decoded = decodeJWT(accessToken);
+        document.getElementById('decodedHeader').innerHTML = formatJSON(decoded.header);
+        document.getElementById('decodedPayload').innerHTML = formatJSON(decoded.payload);
+
+        showToast(`Logged in as ${username} — tokens issued!`, 'success');
+
+        // Reset validation card
+        document.getElementById('validationCard').classList.remove('visible');
+
+        // Start polling
+        startPolling();
+
+      } catch (err) {
+        showToast('Connection error: ' + err.message, 'error');
+      }
+    }
+
+    // ==================== ACCESS PROTECTED ====================
+    async function accessProtected() {
+      if (!accessToken) {
+        showToast('No access token — please login first', 'error');
+        return;
+      }
+
+      const card = document.getElementById('validationCard');
+      card.classList.add('visible');
+
+      // Reset pipeline
+      const steps = ['sig', 'exp', 'ver', 'bl'];
+      steps.forEach(s => {
+        const el = document.getElementById(`step-${s}`);
+        el.className = 'pipeline-step';
+        document.getElementById(`detail-${s}`).textContent = 'Waiting...';
+      });
+      document.getElementById('validationResult').className = 'validation-result';
+      document.getElementById('validationResult').style.display = 'none';
+
+      // Animate pipeline step-by-step
+      const stepMap = {
+        'Signature Verification': 'sig',
+        'Expiry Check': 'exp',
+        'Token Version Check': 'ver',
+        'Blacklist Check (Redis)': 'bl',
+      };
+
+      try {
+        // Start checking animation
+        for (let i = 0; i < steps.length; i++) {
+          document.getElementById(`step-${steps[i]}`).className = 'pipeline-step checking';
+          await sleep(200);
+        }
+
+        const res = await fetch(`${API}/api/protected`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        });
+
+        const data = await res.json();
+        const log = data.validationLog || [];
+
+        // Reset all
+        steps.forEach(s => {
+          document.getElementById(`step-${s}`).className = 'pipeline-step';
+        });
+
+        // Animate results one-by-one
+        for (let i = 0; i < log.length; i++) {
+          const entry = log[i];
+          const stepKey = stepMap[entry.step];
+          if (!stepKey) continue;
+
+          await sleep(500);
+          const el = document.getElementById(`step-${stepKey}`);
+          el.className = `pipeline-step ${entry.status}`;
+          document.getElementById(`detail-${stepKey}`).textContent = entry.detail;
+        }
+
+        await sleep(400);
+
+        const resultEl = document.getElementById('validationResult');
+        if (res.ok) {
+          resultEl.className = 'validation-result granted';
+          resultEl.textContent = '✅ ACCESS GRANTED — All 4 validation checks passed!';
+          resultEl.style.display = 'block';
+          showToast('Access granted — all checks passed!', 'success');
+        } else {
+          resultEl.className = 'validation-result denied';
+          resultEl.textContent = `❌ ACCESS DENIED — ${data.error}`;
+          resultEl.style.display = 'block';
+          showToast(`Access denied: ${data.error}`, 'error');
+        }
+
+      } catch (err) {
+        showToast('Connection error: ' + err.message, 'error');
+      }
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // ==================== LOGOUT ====================
+    async function doLogout() {
+      if (!currentUser) return;
+
+      try {
+        const res = await fetch(`${API}/api/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: currentUser.username }),
+        });
+
+        const data = await res.json();
+        showToast(`Logged out — version bumped v${data.oldVersion} → v${data.newVersion}. All tokens invalidated!`, 'warning');
+        refreshSystemState();
+        refreshEvents();
+
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+      }
+    }
+
+    // ==================== REVOKE TOKEN ====================
+    async function revokeCurrentToken() {
+      if (!tokenJti) {
+        showToast('No token to revoke', 'error');
+        return;
+      }
+
+      try {
+        const decoded = decodeJWT(accessToken);
+        const res = await fetch(`${API}/api/revoke-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jti: tokenJti,
+            expiresAt: new Date(decoded.payload.exp * 1000).toISOString(),
+          }),
+        });
+
+        const data = await res.json();
+        showToast(`Token ${tokenJti.slice(0, 8)}... added to blacklist!`, 'warning');
+        refreshSystemState();
+        refreshEvents();
+
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+      }
+    }
+
+    // ==================== CHANGE ROLE ====================
+    async function changeRole() {
+      if (!currentUser) return;
+
+      const newRole = document.getElementById('newRoleSelect').value;
+
+      try {
+        const res = await fetch(`${API}/api/change-role`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: currentUser.username, newRole }),
+        });
+
+        const data = await res.json();
+        showToast(`Role changed: ${data.oldRole} → ${data.newRole}. Version bumped to v${data.newVersion}. Re-auth required!`, 'warning');
+        refreshSystemState();
+        refreshEvents();
+
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+      }
+    }
+
+    // ==================== REFRESH TOKEN ====================
+    async function refreshAccessToken() {
+      if (!refreshToken || !currentUser) {
+        showToast('No refresh token available — please login first', 'error');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API}/api/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken, username: currentUser.username }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          showToast(`Refresh failed: ${data.error}`, 'error');
+          return;
+        }
+
+        accessToken = data.accessToken;
+        tokenJti = data.tokenDetails.jti;
+        tokenPayload = data.tokenDetails.payload;
+
+        // Update display
+        document.getElementById('rawToken').innerHTML = colorizeToken(accessToken);
+        const decoded = decodeJWT(accessToken);
+        document.getElementById('decodedHeader').innerHTML = formatJSON(decoded.header);
+        document.getElementById('decodedPayload').innerHTML = formatJSON(decoded.payload);
+
+        showToast('Access token refreshed successfully!', 'success');
+        refreshEvents();
+
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+      }
+    }
+
+    // ==================== SYSTEM STATE POLLING ====================
+    async function refreshSystemState() {
+      try {
+        const res = await fetch(`${API}/api/status`);
+        const data = await res.json();
+
+        let html = '';
+        data.users.forEach(u => {
+          html += `
+            <div class="state-item">
+              <span class="state-label">👤 ${u.username}</span>
+              <span>
+                <span class="role-badge role-${u.role}">${u.role}</span>
+                <span class="version-badge">v${u.tokenVersion}</span>
+              </span>
+            </div>`;
+        });
+
+        html += `
+          <div class="state-item">
+            <span class="state-label">🚫 Blacklist Size</span>
+            <span class="blacklist-count">${data.blacklistSize} entries</span>
+          </div>`;
+
+        data.blacklist.forEach(b => {
+          html += `
+            <div class="state-item">
+              <span class="state-label" style="font-size:0.68rem;">↳ ${b.jti}</span>
+              <span class="state-value" style="color:var(--text-muted);font-size:0.65rem;">TTL: ${b.ttlSeconds}s</span>
+            </div>`;
+        });
+
+        document.getElementById('systemState').innerHTML = html;
+
+      } catch (err) {
+        document.getElementById('systemState').innerHTML = '<div class="state-item"><span class="state-label" style="color:var(--error);">⚠ Server disconnected</span></div>';
+      }
+    }
+
+    async function refreshEvents() {
+      try {
+        const res = await fetch(`${API}/api/events`);
+        const data = await res.json();
+
+        if (data.events.length === 0) return;
+
+        const html = data.events.map(e => {
+          const time = new Date(e.timestamp).toLocaleTimeString();
+          return `<div class="log-entry ${e.type}">
+            <span class="log-time">${time}</span>
+            <span class="log-msg">${e.message}</span>
+          </div>`;
+        }).join('');
+
+        document.getElementById('eventLog').innerHTML = html;
+
+      } catch (err) { /* ignore */ }
+    }
+
+    function startPolling() {
+      if (pollingInterval) clearInterval(pollingInterval);
+      refreshSystemState();
+      refreshEvents();
+      pollingInterval = setInterval(() => {
+        refreshSystemState();
+        refreshEvents();
+      }, 2000);
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener('load', () => {
+      refreshSystemState();
+      refreshEvents();
+      // Start polling from the beginning
+      startPolling();
+    });
+  </script>
+</body>
+</html>
